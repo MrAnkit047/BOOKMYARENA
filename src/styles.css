@@ -314,6 +314,9 @@ textarea:focus-visible {
   position: relative;
   background: transparent;
   color: var(--text-secondary);
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
   padding: 9px 18px;
   border-radius: var(--radius-full);
   font-size: 0.88rem;
@@ -1213,6 +1216,174 @@ textarea:focus-visible {
   color: var(--error);
   background: rgba(248, 113, 113, 0.1);
   border: 1px solid rgba(248, 113, 113, 0.25);
+}
+
+/* ── Interface Layouts ── */
+
+.hero-compact {
+  padding-bottom: 0;
+}
+
+.hero-card-section {
+  margin-top: -24px;
+}
+
+.interface-header {
+  position: sticky;
+  top: 12px;
+  z-index: 100;
+  margin-bottom: 32px;
+}
+
+.interface-header-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 14px 24px;
+  border-radius: var(--radius-xl);
+  background: rgba(10, 14, 20, 0.85);
+  border: 1px solid var(--border-subtle);
+  backdrop-filter: blur(20px);
+  flex-wrap: wrap;
+}
+
+.admin-header .interface-header-inner {
+  border-color: rgba(99, 102, 241, 0.2);
+}
+
+.user-header .interface-header-inner {
+  border-color: rgba(0, 212, 170, 0.2);
+}
+
+.admin-badge {
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+}
+
+.interface-nav {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.interface-link {
+  padding: 8px 16px;
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  font-size: 0.88rem;
+  font-weight: 600;
+  transition: color var(--t-fast), background var(--t-fast);
+}
+
+.interface-link:hover,
+.interface-link.active {
+  color: var(--accent-primary);
+  background: rgba(0, 212, 170, 0.08);
+}
+
+.admin-header .interface-link.active {
+  color: #a5b4fc;
+  background: rgba(99, 102, 241, 0.12);
+}
+
+.interface-user {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.interface-user-name {
+  color: var(--text-muted);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.view-user,
+.view-admin {
+  animation: viewFadeIn 0.4s var(--ease-out) both;
+}
+
+.admin-shell-layout {
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+.user-shell {
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.auth-section {
+  display: flex;
+  justify-content: center;
+  padding-top: 24px;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 480px;
+}
+
+.admin-auth-card {
+  border-color: rgba(99, 102, 241, 0.2);
+}
+
+.auth-switch {
+  margin-top: 20px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.auth-switch a {
+  color: var(--accent-primary);
+  font-weight: 600;
+}
+
+.user-dashboard-actions {
+  margin-bottom: 20px;
+}
+
+.empty-state-panel {
+  display: grid;
+  gap: 16px;
+  justify-items: center;
+  padding: 32px 16px;
+}
+
+.footer-links a {
+  color: var(--text-muted);
+  font-size: 0.86rem;
+  font-weight: 500;
+  transition: color var(--t-fast);
+}
+
+.footer-links a:hover {
+  color: var(--accent-primary);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-decoration: none;
+  color: inherit;
+}
+
+@media (max-width: 768px) {
+  .interface-header-inner {
+    padding: 12px 16px;
+  }
+
+  .interface-nav {
+    order: 3;
+    width: 100%;
+    justify-content: center;
+  }
+
+  .interface-user {
+    margin-left: auto;
+  }
 }
 
 /* ── Admin ── */

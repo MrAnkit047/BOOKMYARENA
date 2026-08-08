@@ -262,7 +262,127 @@ app.get('/api/admin/summary', requireAdmin, async (req, res) => {
   }
 });
 
-app.get('/api/bookings', async (req, res) => {
+app.post('/api/auth/register', async (req, res) => {
+  try {
+    const { name, email, phone, password } = req.body;
+
+    if (!name || !email || !phone || !password) {
+      return res.status(400).json({ message: 'Name, email, phone, and password are required.' });
+    }
+
+    if (password.length < 6) {
+      return res.status(400).json({ message: 'Password must be at least 6 characters.' });
+    }
+
+    const existingUser = await User.findOne({ email: email.toLowerCase() });
+
+    if (existingUser) {
+      return res.status(409).json({ message: 'An account with this email already exists.' });
+    }
+
+    const passwordHash = await hashPassword(password);
+    const user = await User.create({
+      name,
+      email: email.toLowerCase(),
+      phone,
+      passwordHash,
+    });
+
+    const token = randomUUID();
+    userSessions.set(token, {
+      id: user._id.toString(),
+      name: user.name,
+      email: user.email,
+      phone: user.phone,
+    });
+
+    return res.status(201).json({
+      message: 'Account created successfully.',
+      token,
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        phone: user.phone,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({ message: error.message || 'Unable to create account.' });
+  }
+});
+
+app.post('/api/auth/login', async (req, res) => {
+  try {
+    const { email, password } = req.body;
+
+    if (!email || !password) {
+      return res.status(400).json({ message: 'Email and password are required.' });
+    }
+
+    const user = await User.findOne({ email: email.toLowerCase() });
+
+    if (!user) {
+      return res.status(401).json({ message: 'Invalid email or password.' });
+    }
+
+    const isValid = await verifyPassword(password, user.passwordHash);
+
+    if (!isValid) {
+      return res.status(401).json({ message: 'Invalid email or password.' });
+    }
+
+    const token = randomUUID();
+    userSessions.set(token, {
+      id: user._id.toString(),
+      name: user.name,
+      email: user.email,
+      phone: user.phone,
+    });
+
+    return res.json({
+      message: 'Login successful.',
+      token,
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        phone: user.phone,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({ message: error.message || 'Unable to authenticate user.' });
+  }
+});
+
+app.post('/api/auth/logout', requireUser, async (req, res) => {
+  try {
+    const authorizationHeader = req.headers.authorization || '';
+    const token = authorizationHeader.replace('Bearer ', '');
+    userSessions.delete(token);
+
+    return res.json({ message: 'Logged out successfully.' });
+  } catch (error) {
+    return res.status(500).json({ message: error.message || 'Unable to logout.' });
+  }
+});
+
+app.get('/api/auth/me', requireUser, async (req, res) => {
+  return res.json({ user: req.user });
+});
+
+app.get('/api/bookings/mine', requireUser, async (req, res) => {
+  try {
+    const bookings = await Booking.find({ userId: req.user.id })
+      .sort({ createdAt: -1 })
+      .lean();
+
+    return res.json(bookings);
+  } catch (error) {
+    return res.status(500).json({ message: error.message || 'Unable to fetch your bookings.' });
+  }
+});
+
+app.get('/api/bookings', requireAdmin, async (req, res) => {
   try {
     const { sport, status, search } = req.query;
     const filters = {};
@@ -380,6 +500,8 @@ app.post('/api/bookings', async (req, res) => {
       });
     }
 
+    const currentUser = getOptionalUser(req);
+
     const booking = await Booking.create({
       customerName,
       phone,
@@ -394,6 +516,7 @@ app.post('/api/bookings', async (req, res) => {
       paymentId: verification.paymentId,
       paymentToken,
       status: 'approved',
+      userId: currentUser?.id || null,
     });
 
     return res.status(201).json({
