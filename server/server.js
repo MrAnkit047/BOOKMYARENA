@@ -15,7 +15,7 @@ import { calculateAmount, generateTimeSlots, parseDurationHours } from './utils/
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const distPath = path.resolve(__dirname, '../frontend/dist');
+const distPath = path.resolve(__dirname, '../dist');
 
 dotenv.config();
 
@@ -1020,6 +1020,18 @@ app.get('*', (req, res, next) => {
   });
 });
 
+const connectDB = async () => {
+  if (mongoose.connection.readyState >= 1) return;
+  try {
+    await mongoose.connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/bookmyarena', {
+      serverSelectionTimeoutMS: 5000,
+    });
+    console.log('MongoDB connected successfully');
+  } catch (error) {
+    console.error('MongoDB connection notice:', error.message);
+  }
+};
+
 const startServer = () => {
   app.listen(DEFAULT_PORT, () => {
     console.log(`Server running on http://localhost:${DEFAULT_PORT}`);
@@ -1032,12 +1044,13 @@ const startServer = () => {
     process.exit(1);
   });
 
-  mongoose
-    .connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/bookmyarena', {
-      serverSelectionTimeoutMS: 5000,
-    })
-    .then(() => console.log('MongoDB connected successfully'))
-    .catch((error) => console.error('MongoDB connection notice:', error.message));
+  connectDB();
 };
 
-startServer();
+if (!process.env.VERCEL) {
+  startServer();
+} else {
+  connectDB();
+}
+
+export default app;
