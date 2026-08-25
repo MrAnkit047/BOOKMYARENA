@@ -31,6 +31,12 @@ export default function HeroCard() {
           </div>
         ))}
       </div>
+
+      <div className="hero-floating-badges">
+        <span className="floating-badge">🏆 Butwal's #1 Arena</span>
+        <span className="floating-badge" style={{ animationDelay: '0.5s' }}>⚡ Instant Booking</span>
+        <span className="floating-badge" style={{ animationDelay: '1s' }}>💳 Khalti / eSewa Pay</span>
+      </div>
     </div>
   );
 }

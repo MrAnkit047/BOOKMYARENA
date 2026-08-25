@@ -1194,6 +1194,22 @@ textarea:focus-visible {
   padding-right: 40px;
 }
 
+select option,
+.booking-form select option,
+.status-select option {
+  background-color: #0d1526;
+  color: #f4f7fb;
+  font-size: 0.95rem;
+  padding: 12px;
+}
+
+select option:hover,
+select option:focus,
+select option:checked {
+  background-color: #1a2744;
+  color: #00d4aa;
+}
+
 .full-width { grid-column: 1 / -1; }
 
 .form-message {
@@ -1696,4 +1712,310 @@ textarea:focus-visible {
   }
 
   .section { opacity: 1; transform: none; }
+}
+
+/* ── Auth Tabs & OTP Styles ── */
+
+.auth-tabs {
+  display: flex;
+  gap: 6px;
+  background: rgba(0, 0, 0, 0.3);
+  padding: 4px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  margin-bottom: 24px;
+}
+
+.auth-tab {
+  flex: 1;
+  padding: 10px 14px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all var(--t-fast);
+}
+
+.auth-tab:hover {
+  color: var(--text-primary);
+}
+
+.auth-tab.active {
+  background: var(--accent-gradient-soft);
+  color: var(--accent-primary);
+  border: 1px solid rgba(0, 212, 170, 0.3);
+  box-shadow: 0 4px 12px rgba(0, 212, 170, 0.15);
+}
+
+.otp-box-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: rgba(0, 212, 170, 0.04);
+  border: 1px solid rgba(0, 212, 170, 0.2);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  animation: viewFadeIn 0.3s var(--ease-out);
+}
+
+.otp-banner {
+  background: rgba(99, 102, 241, 0.12);
+  border: 1px solid rgba(99, 102, 241, 0.3);
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+  font-size: 0.84rem;
+  color: #a5b4fc;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.otp-banner strong {
+  font-size: 1.1rem;
+  letter-spacing: 2px;
+  color: var(--accent-primary);
+  background: rgba(0, 0, 0, 0.4);
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.otp-input-field {
+  font-family: monospace;
+  font-size: 1.4rem;
+  letter-spacing: 8px;
+  text-align: center;
+  font-weight: 700;
+  color: var(--accent-primary);
+}
+
+/* ── Multi-Gateway Payment Modal ── */
+
+.payment-gateways {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin: 16px 0 20px;
+}
+
+.gateway-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 14px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: rgba(12, 18, 32, 0.6);
+  cursor: pointer;
+  transition: all var(--t-fast);
+}
+
+.gateway-card:hover {
+  border-color: rgba(255, 255, 255, 0.2);
+  transform: translateY(-2px);
+}
+
+.gateway-card.active {
+  background: rgba(0, 212, 170, 0.08);
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 16px rgba(0, 212, 170, 0.2);
+}
+
+.gateway-badge {
+  font-weight: 700;
+  font-size: 0.88rem;
+}
+
+.gateway-card.khalti .gateway-badge { color: #5c2d91; }
+.gateway-card.esewa .gateway-badge { color: #60bb46; }
+.gateway-card.demo .gateway-badge { color: var(--accent-primary); }
+
+.gateway-card.active.khalti { border-color: #5c2d91; background: rgba(92, 45, 145, 0.15); }
+.gateway-card.active.esewa { border-color: #60bb46; background: rgba(96, 187, 70, 0.15); }
+
+.gateway-instructions {
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  margin-bottom: 20px;
+}
+
+.hero-floating-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.floating-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(12, 18, 32, 0.85);
+  border: 1px solid rgba(0, 212, 170, 0.3);
+  backdrop-filter: blur(12px);
+  padding: 8px 18px;
+  border-radius: var(--radius-full);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  box-shadow: 0 4px 20px rgba(0, 212, 170, 0.15);
+  animation: floatPulse 3.5s ease-in-out infinite alternate;
+  transition: all var(--t-fast);
+}
+
+.floating-badge:hover {
+  transform: translateY(-4px) scale(1.04);
+  border-color: var(--accent-primary);
+  box-shadow: 0 8px 30px rgba(0, 212, 170, 0.3);
+}
+
+@keyframes floatPulse {
+  0% { transform: translateY(0px) rotate(0deg); }
+  100% { transform: translateY(-8px) rotate(1deg); }
+}
+
+/* ═══════════════════════════════════════════════════
+   PREMIUM ANIMATED & GLASS UI ENHANCEMENTS
+   ═══════════════════════════════════════════════════ */
+
+/* Shimmer Sweep Animation */
+.glass-shine {
+  transition: transform var(--t-smooth), border-color var(--t-smooth), box-shadow var(--t-smooth);
+}
+
+.glass-shine:hover {
+  border-color: rgba(0, 212, 170, 0.4);
+  box-shadow: var(--shadow-md), 0 0 30px rgba(0, 212, 170, 0.12);
+}
+
+.glass-shine::after {
+  content: '';
+  position: absolute;
+  top: -50%;
+  left: -50%;
+  width: 200%;
+  height: 200%;
+  background: linear-gradient(
+    45deg,
+    transparent 45%,
+    rgba(255, 255, 255, 0.05) 50%,
+    transparent 55%
+  );
+  transform: rotate(30deg);
+  transition: opacity 0.6s ease;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.glass-shine:hover::after {
+  opacity: 1;
+  animation: shimmerSweep 1.2s ease-out forwards;
+}
+
+@keyframes shimmerSweep {
+  0% { transform: translate(-30%, -30%) rotate(30deg); }
+  100% { transform: translate(30%, 30%) rotate(30deg); }
+}
+
+/* Card Lift & 3D Depth */
+.sport-card, .process-card, .dashboard-card, .admin-stat-card {
+  transition: transform var(--t-smooth), box-shadow var(--t-smooth), border-color var(--t-smooth);
+}
+
+.sport-card:hover {
+  transform: translateY(-8px) scale(1.015);
+  border-color: rgba(0, 212, 170, 0.45);
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4), 0 0 35px rgba(0, 212, 170, 0.2);
+}
+
+.process-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(99, 102, 241, 0.4);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.35), 0 0 30px rgba(99, 102, 241, 0.15);
+}
+
+/* Primary Animated Buttons */
+.primary-btn {
+  position: relative;
+  overflow: hidden;
+  background: var(--accent-gradient);
+  background-size: 200% 200%;
+  animation: gradientShift 6s ease infinite;
+  transition: all var(--t-fast);
+  box-shadow: 0 4px 20px rgba(0, 212, 170, 0.25);
+}
+
+.primary-btn:hover {
+  transform: translateY(-2px) scale(1.02);
+  box-shadow: 0 8px 30px rgba(0, 212, 170, 0.45);
+}
+
+.primary-btn:active {
+  transform: translateY(0) scale(0.98);
+}
+
+@keyframes gradientShift {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+/* Time Slot Selection Buttons */
+.time-slot-btn {
+  transition: all var(--t-fast);
+}
+
+.time-slot-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: var(--accent-primary);
+  box-shadow: 0 4px 16px rgba(0, 212, 170, 0.25);
+}
+
+.time-slot-btn.selected {
+  background: var(--accent-gradient-soft) !important;
+  border-color: var(--accent-primary) !important;
+  box-shadow: 0 0 20px rgba(0, 212, 170, 0.35) !important;
+  animation: pulseGlow 2s ease-in-out infinite alternate;
+}
+
+@keyframes pulseGlow {
+  0% { box-shadow: 0 0 12px rgba(0, 212, 170, 0.25); }
+  100% { box-shadow: 0 0 24px rgba(0, 212, 170, 0.5); }
+}
+
+/* Modal Popup Spring Animation */
+.payment-overlay {
+  animation: overlayFadeIn 0.3s var(--ease-out);
+}
+
+.payment-modal {
+  animation: modalPopIn 0.4s var(--ease-spring);
+}
+
+@keyframes overlayFadeIn {
+  from { opacity: 0; backdrop-filter: blur(0px); }
+  to { opacity: 1; backdrop-filter: blur(10px); }
+}
+
+@keyframes modalPopIn {
+  from { opacity: 0; transform: scale(0.88) translateY(20px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+/* Pulse Live Status Pill */
+.status-pill, .availability-badge.open {
+  animation: badgePulse 2s ease-in-out infinite;
+}
+
+@keyframes badgePulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.85; transform: scale(1.04); }
 }

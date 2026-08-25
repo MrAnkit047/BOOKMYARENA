@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   calculateAmount,
   parseDurationHours,
@@ -16,6 +16,7 @@ import { useMessage } from '../context/MessageContext.jsx';
 import PaymentModal from '../components/PaymentModal.jsx';
 
 export default function HomePage() {
+  const navigate = useNavigate();
   const { user, userToken } = useAuth();
   const { message, messageType, showMessage } = useMessage();
   const [sports, setSports] = useState([]);
@@ -26,6 +27,16 @@ export default function HomePage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showDemoPayment, setShowDemoPayment] = useState(false);
   const sectionRefs = useRef([]);
+
+  useEffect(() => {
+    if (user) {
+      setBookingForm((prev) => ({
+        ...prev,
+        customerName: user.name || prev.customerName,
+        phone: user.phone || prev.phone,
+      }));
+    }
+  }, [user]);
 
   const sportOptions = sports.length > 0 ? sports : fallbackSports;
   const bookingAmount = calculateAmount(bookingForm.sport, bookingForm.duration);
@@ -136,7 +147,7 @@ export default function HomePage() {
     setBookingForm((current) => ({ ...current, timeSlot: slotLabel }));
   };
 
-  const createBooking = async (paymentToken, paymentMethod) => {
+  const createBooking = async (paymentToken, paymentMethod, paymentDetails = {}) => {
     const headers = { 'Content-Type': 'application/json' };
     if (userToken) {
       headers.Authorization = `Bearer ${userToken}`;
@@ -150,6 +161,7 @@ export default function HomePage() {
         amount: bookingAmount,
         paymentToken,
         paymentMethod,
+        paymentDetails,
       }),
     });
 
@@ -158,7 +170,7 @@ export default function HomePage() {
       throw new Error(result.message || 'Booking failed');
     }
 
-    showMessage(`Booking confirmed! Payment of ${formatCurrency(bookingAmount)} received.`);
+    showMessage(`Booking confirmed! Payment of ${formatCurrency(bookingAmount)} received via ${paymentMethod.toUpperCase()}.`);
     setBookingForm((current) => ({
       ...initialForm,
       customerName: user?.name || '',
@@ -199,12 +211,16 @@ export default function HomePage() {
     checkout.show({ amount: bookingAmount * 100 });
   };
 
-  const handleDemoPayment = async () => {
+  const handleGatewayPayment = async (gateway = 'demo', details = {}) => {
     setShowDemoPayment(false);
     try {
-      await createBooking(`demo-${Date.now()}`, 'demo');
+      if (gateway === 'khalti' && paymentConfig.publicKey && window.KhaltiCheckout) {
+        openKhaltiPayment();
+        return;
+      }
+      await createBooking(`${gateway}-${Date.now()}`, gateway, details);
     } catch (error) {
-      showMessage(error.message || 'Demo payment booking failed.', 'error');
+      showMessage(error.message || 'Payment booking failed.', 'error');
     } finally {
       setIsSubmitting(false);
     }
@@ -212,16 +228,18 @@ export default function HomePage() {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if (!userToken || !user) {
+      showMessage('Please sign in or create an account with valid email & phone to book an arena.', 'error');
+      navigate('/login', { state: { from: '/#booking' } });
+      return;
+    }
+
     if (!bookingForm.timeSlot) {
       showMessage('Please select a preferred time slot.', 'error');
       return;
     }
 
     setIsSubmitting(true);
-    if (paymentConfig.mode === 'khalti' && paymentConfig.publicKey) {
-      openKhaltiPayment();
-      return;
-    }
     setShowDemoPayment(true);
   };
 
@@ -235,7 +253,7 @@ export default function HomePage() {
           timeSlot={bookingForm.timeSlot}
           mode={paymentConfig.mode}
           onCancel={() => { setShowDemoPayment(false); setIsSubmitting(false); }}
-          onConfirm={handleDemoPayment}
+          onConfirm={handleGatewayPayment}
         />
       )}
 
@@ -334,12 +352,25 @@ export default function HomePage() {
           <div className="section-heading">
             <p className="eyebrow">BOOK A SLOT</p>
             <h2>Create your arena reservation</h2>
-            {!user && (
-              <p className="subtext compact">
-                <Link to="/login">Log in</Link> to track your bookings in your dashboard.
-              </p>
-            )}
           </div>
+
+          {!user && (
+            <div className="otp-box-wrapper" style={{ marginBottom: '16px', background: 'rgba(239, 68, 68, 0.08)', borderColor: 'rgba(239, 68, 68, 0.3)', padding: '12px 16px' }}>
+              <div style={{ color: '#ef4444', fontWeight: '700', fontSize: '0.9rem', marginBottom: '4px' }}>
+                🔒 Login Required to Book Arena
+              </div>
+              <p style={{ margin: 0, fontSize: '0.825rem', color: 'var(--text-secondary)' }}>
+                You must be logged in with a verified account (Mobile SMS or Email OTP) to book an arena. Please{' '}
+                <Link to="/login" state={{ from: '/#booking' }} style={{ color: '#60bb46', fontWeight: '600', textDecoration: 'underline' }}>
+                  Sign In
+                </Link>{' '}
+                or{' '}
+                <Link to="/register" style={{ color: '#60bb46', fontWeight: '600', textDecoration: 'underline' }}>
+                  Create an Account
+                </Link>.
+              </p>
+            </div>
+          )}
 
           <form className="booking-form" onSubmit={handleSubmit}>
             <label>
@@ -354,7 +385,13 @@ export default function HomePage() {
               Sport
               <select name="sport" value={bookingForm.sport} onChange={handleChange}>
                 {sportOptions.map((sport) => (
-                  <option key={sport.slug || sport.name} value={sport.name}>{sport.name}</option>
+                  <option
+                    key={sport.slug || sport.name}
+                    value={sport.name}
+                    disabled={sport.isAvailable === false}
+                  >
+                    {sport.name} {sport.isAvailable === false ? '(Currently Unavailable)' : ''}
+                  </option>
                 ))}
               </select>
             </label>
@@ -437,9 +474,11 @@ export default function HomePage() {
             >
               {isSubmitting
                 ? 'Processing...'
-                : paymentConfig.mode === 'khalti' && paymentConfig.publicKey
-                  ? <>Pay <span className="khalti-logo">{formatCurrency(bookingAmount)}</span> with Khalti</>
-                  : `Pay ${formatCurrency(bookingAmount)} & Confirm`}
+                : !user
+                  ? `🔒 Sign In / Register to Book (${formatCurrency(bookingAmount)})`
+                  : paymentConfig.mode === 'khalti' && paymentConfig.publicKey
+                    ? <>Pay <span className="khalti-logo">{formatCurrency(bookingAmount)}</span> with Khalti</>
+                    : `Pay ${formatCurrency(bookingAmount)} & Confirm`}
             </button>
             {message ? <p className={`form-message ${messageType}`}>{message}</p> : null}
           </form>

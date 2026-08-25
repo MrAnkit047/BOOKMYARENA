@@ -6,13 +6,18 @@ import { useMessage } from '../../context/MessageContext.jsx';
 export default function UserRegisterPage() {
   const navigate = useNavigate();
   const { loginUser } = useAuth();
-  const { showMessage } = useMessage();
+  const { message, messageType, showMessage } = useMessage();
   const [form, setForm] = useState({
     name: '',
     email: '',
     phone: '',
     password: '',
   });
+
+  // OTP Verification state
+  const [codeSent, setCodeSent] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
+  const [demoCode, setDemoCode] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleChange = (event) => {
@@ -20,15 +25,70 @@ export default function UserRegisterPage() {
     setForm((current) => ({ ...current, [name]: value }));
   };
 
-  const handleSubmit = async (event) => {
-    event.preventDefault();
+  const handleSendOtp = async (event) => {
+    if (event && event.preventDefault) event.preventDefault();
+
+    if (!form.name.trim() || !form.email.trim() || !form.phone.trim() || !form.password) {
+      showMessage('Please fill in your name, Gmail address, phone number, and password.', 'error');
+      return;
+    }
+
+    if (!form.email.includes('@')) {
+      showMessage('Please enter a valid Gmail / Email address.', 'error');
+      return;
+    }
+
+    if (form.password.length < 6) {
+      showMessage('Password must be at least 6 characters long.', 'error');
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    try {
+      const response = await fetch('/api/auth/send-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier: form.email.trim(), channel: 'email' }),
+      });
+
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.message || 'Failed to send verification code.');
+      }
+
+      setCodeSent(true);
+      if (result.code) {
+        setDemoCode(result.code);
+        setOtpCode(result.code);
+      }
+      showMessage(result.message || `Verification code sent to your Gmail (${form.email})! Please check your inbox.`);
+    } catch (error) {
+      showMessage(error.message || 'Unable to send verification code to Gmail.', 'error');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleVerifyAndRegister = async (event) => {
+    if (event && event.preventDefault) event.preventDefault();
+
+    if (!otpCode.trim()) {
+      showMessage('Please enter the 6-digit verification code sent to your Gmail.', 'error');
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
       const response = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
+        body: JSON.stringify({
+          ...form,
+          code: otpCode.trim(),
+          otpIdentifier: form.email.trim(),
+        }),
       });
 
       const result = await response.json();
@@ -37,7 +97,7 @@ export default function UserRegisterPage() {
       }
 
       loginUser(result.token, result.user);
-      showMessage('Account created successfully!');
+      showMessage('Account created & verified successfully via Gmail!');
       navigate('/dashboard', { replace: true });
     } catch (error) {
       showMessage(error.message || 'Registration failed.', 'error');
@@ -52,30 +112,124 @@ export default function UserRegisterPage() {
         <div className="section-heading compact-heading">
           <p className="eyebrow">CREATE ACCOUNT</p>
           <h2>Join BookMyArena</h2>
-          <p className="subtext compact">Register to manage your arena bookings in one place.</p>
+          <p className="subtext compact">Register with valid Gmail & phone to reserve arenas.</p>
         </div>
 
-        <form className="booking-form" onSubmit={handleSubmit}>
+        <form
+          className="booking-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (codeSent) {
+              handleVerifyAndRegister(e);
+            } else {
+              handleSendOtp(e);
+            }
+          }}
+        >
           <label>
             Full Name
-            <input name="name" value={form.name} onChange={handleChange} placeholder="Your full name" required />
+            <input
+              name="name"
+              value={form.name}
+              onChange={handleChange}
+              placeholder="Your full name"
+              required
+              readOnly={codeSent}
+            />
           </label>
+
           <label>
-            Email
-            <input name="email" type="email" value={form.email} onChange={handleChange} placeholder="you@example.com" required />
+            Gmail / Email Address
+            <input
+              name="email"
+              type="email"
+              value={form.email}
+              onChange={handleChange}
+              placeholder="you@gmail.com"
+              required
+              readOnly={codeSent}
+            />
           </label>
+
           <label>
-            Phone Number
-            <input name="phone" type="tel" value={form.phone} onChange={handleChange} placeholder="98XXXXXXXX" required />
+            Mobile Phone Number
+            <input
+              name="phone"
+              type="tel"
+              value={form.phone}
+              onChange={handleChange}
+              placeholder="9841234567"
+              required
+              readOnly={codeSent}
+            />
           </label>
+
           <label>
             Password
-            <input name="password" type="password" value={form.password} onChange={handleChange} minLength={6} required />
+            <input
+              name="password"
+              type="password"
+              value={form.password}
+              onChange={handleChange}
+              minLength={6}
+              placeholder="••••••••"
+              required
+              readOnly={codeSent}
+            />
           </label>
-          <button className="primary-btn full-width" type="submit" disabled={isSubmitting}>
-            {isSubmitting ? 'Creating account...' : 'Create Account'}
-          </button>
+
+          {codeSent && (
+            <div className="full-width otp-box-wrapper" style={{ marginTop: '12px' }}>
+              {demoCode && (
+                <div className="otp-banner">
+                  <span>Demo Gmail OTP Code:</span>
+                  <strong>{demoCode}</strong>
+                </div>
+              )}
+              <label>
+                Enter 6-Digit Code sent to {form.email}
+                <input
+                  type="text"
+                  className="otp-input-field"
+                  maxLength={6}
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value)}
+                  placeholder="123456"
+                  required
+                  autoFocus
+                />
+              </label>
+            </div>
+          )}
+
+          {!codeSent ? (
+            <button className="primary-btn full-width" type="submit" disabled={isSubmitting}>
+              {isSubmitting ? 'Sending Gmail Verification Code...' : 'Send Verification OTP to Gmail'}
+            </button>
+          ) : (
+            <div className="full-width" style={{ display: 'flex', gap: '10px', marginTop: '12px' }}>
+              <button
+                type="button"
+                className="secondary-btn"
+                style={{ flex: 1 }}
+                onClick={() => setCodeSent(false)}
+              >
+                Edit Info
+              </button>
+              <button
+                type="button"
+                className="primary-btn"
+                style={{ flex: 2 }}
+                onClick={handleVerifyAndRegister}
+                disabled={isSubmitting}
+              >
+                {isSubmitting ? 'Verifying Account...' : 'Verify Gmail OTP & Register'}
+              </button>
+            </div>
+          )}
         </form>
+
+        {message ? <p className={`form-message ${messageType}`} style={{ marginTop: '16px' }}>{message}</p> : null}
 
         <p className="auth-switch">
           Already have an account? <Link to="/login">Sign in</Link>
