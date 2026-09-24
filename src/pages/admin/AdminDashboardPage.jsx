@@ -6,13 +6,16 @@ import { formatCurrency } from '../../utils/format.js';
 export default function AdminDashboardPage() {
   const { adminToken } = useAuth();
   const { message, messageType, showMessage } = useMessage();
-  const [activeTab, setActiveTab] = useState('bookings'); // 'bookings' | 'arenas'
+  const [activeTab, setActiveTab] = useState('bookings'); // 'bookings' | 'arenas' | 'contacts'
   const [bookings, setBookings] = useState([]);
   const [arenas, setArenas] = useState([]);
+  const [contacts, setContacts] = useState([]);
   const [adminSummary, setAdminSummary] = useState({
     totalBookings: 0,
     uniqueSports: 0,
     topSport: 'N/A',
+    totalContacts: 0,
+    unreadContacts: 0,
   });
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -25,10 +28,11 @@ export default function AdminDashboardPage() {
 
   const fetchDashboardData = async () => {
     try {
-      const [bookingsResponse, summaryResponse, arenasResponse] = await Promise.all([
+      const [bookingsResponse, summaryResponse, arenasResponse, contactsResponse] = await Promise.all([
         fetch('/api/bookings', { headers: { Authorization: `Bearer ${adminToken}` } }),
         fetch('/api/admin/summary', { headers: { Authorization: `Bearer ${adminToken}` } }),
         fetch('/api/sports'),
+        fetch('/api/admin/contacts', { headers: { Authorization: `Bearer ${adminToken}` } }),
       ]);
 
       if (!bookingsResponse.ok || !summaryResponse.ok) {
@@ -39,6 +43,9 @@ export default function AdminDashboardPage() {
       setAdminSummary(await summaryResponse.json());
       if (arenasResponse.ok) {
         setArenas(await arenasResponse.json());
+      }
+      if (contactsResponse.ok) {
+        setContacts(await contactsResponse.json());
       }
     } catch (error) {
       showMessage(error.message || 'Dashboard data is not available right now.', 'error');
@@ -173,6 +180,48 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const updateContactStatus = async (contactId, status) => {
+    try {
+      const response = await fetch(`/api/admin/contacts/${contactId}/status`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ status }),
+      });
+
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.message || 'Unable to update contact status.');
+      }
+
+      await fetchDashboardData();
+      showMessage(`Contact message marked as ${status}.`);
+    } catch (error) {
+      showMessage(error.message || 'Unable to update contact status.', 'error');
+    }
+  };
+
+  const deleteContact = async (contactId) => {
+    try {
+      const response = await fetch(`/api/admin/contacts/${contactId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.message || 'Unable to delete contact message.');
+      }
+
+      await fetchDashboardData();
+      showMessage('Contact message deleted.');
+    } catch (error) {
+      showMessage(error.message || 'Unable to delete contact message.', 'error');
+    }
+  };
+
   const filteredBookings = bookings.filter((booking) => {
     const matchesQuery = !searchQuery ||
       booking.customerName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -207,11 +256,18 @@ export default function AdminDashboardPage() {
           className={`auth-tab ${activeTab === 'arenas' ? 'active' : ''}`}
           onClick={() => setActiveTab('arenas')}
         >
-          🏟️ Arena & Sports Management ({arenas.length})
+          🏟️ Arena Management ({arenas.length})
+        </button>
+        <button
+          type="button"
+          className={`auth-tab ${activeTab === 'contacts' ? 'active' : ''}`}
+          onClick={() => setActiveTab('contacts')}
+        >
+          ✉️ Customer Messages {adminSummary.unreadContacts > 0 ? `(${adminSummary.unreadContacts} New)` : ''}
         </button>
       </div>
 
-      <div className="admin-stat-grid">
+      <div className="admin-stat-grid" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
         <div className="admin-stat-card glass-shine">
           <span>Total Bookings</span>
           <strong>{adminSummary.totalBookings}</strong>
@@ -224,9 +280,15 @@ export default function AdminDashboardPage() {
           <span>Top Sport</span>
           <strong>{adminSummary.topSport}</strong>
         </div>
+        <div className="admin-stat-card glass-shine">
+          <span>Unread Messages</span>
+          <strong style={{ color: adminSummary.unreadContacts > 0 ? 'var(--warning)' : 'inherit' }}>
+            {adminSummary.unreadContacts || 0}
+          </strong>
+        </div>
       </div>
 
-      {activeTab === 'bookings' ? (
+      {activeTab === 'bookings' && (
         <div className="dashboard-card admin-table-card glass-shine">
           <div className="section-heading compact-heading">
             <p className="eyebrow">RECENT RECORDS</p>
@@ -303,7 +365,9 @@ export default function AdminDashboardPage() {
             </table>
           </div>
         </div>
-      ) : (
+      )}
+
+      {activeTab === 'arenas' && (
         <div className="dashboard-card glass-shine">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
             <div>
@@ -366,6 +430,71 @@ export default function AdminDashboardPage() {
                 </div>
               </article>
             ))}
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'contacts' && (
+        <div className="dashboard-card admin-table-card glass-shine">
+          <div className="section-heading compact-heading">
+            <p className="eyebrow">CUSTOMER MESSAGES</p>
+            <h2>Inquiries & Support Requests</h2>
+          </div>
+
+          <div className="table-wrap">
+            <table className="booking-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Contact Info</th>
+                  <th>Subject</th>
+                  <th>Message</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {contacts.length > 0 ? (
+                  contacts.map((contact) => (
+                    <tr key={contact._id}>
+                      <td><strong>{contact.name}</strong></td>
+                      <td>
+                        <div>{contact.email}</div>
+                        <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{contact.phone || '—'}</div>
+                      </td>
+                      <td>{contact.subject}</td>
+                      <td style={{ maxWidth: '300px', whiteSpace: 'normal', fontSize: '0.85rem' }}>{contact.message}</td>
+                      <td>
+                        <span className={`status-pill-table status-${contact.status === 'read' ? 'approved' : contact.status === 'replied' ? 'paid' : 'pending'}`}>
+                          {contact.status}
+                        </span>
+                      </td>
+                      <td>
+                        <div className="status-actions">
+                          {contact.status === 'new' && (
+                            <button type="button" className="small-btn approve" onClick={() => updateContactStatus(contact._id, 'read')}>
+                              Mark Read
+                            </button>
+                          )}
+                          {contact.status !== 'replied' && (
+                            <button type="button" className="small-btn approve" onClick={() => updateContactStatus(contact._id, 'replied')}>
+                              Mark Replied
+                            </button>
+                          )}
+                          <button type="button" className="small-btn delete" onClick={() => deleteContact(contact._id)}>
+                            Delete
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan="6" className="empty-state">No contact messages submitted yet.</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       )}

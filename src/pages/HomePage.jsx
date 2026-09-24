@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import {
   calculateAmount,
   parseDurationHours,
@@ -17,6 +17,7 @@ import PaymentModal from '../components/PaymentModal.jsx';
 
 export default function HomePage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, userToken } = useAuth();
   const { message, messageType, showMessage } = useMessage();
   const [sports, setSports] = useState([]);
@@ -26,20 +27,26 @@ export default function HomePage() {
   const [bookingForm, setBookingForm] = useState(initialForm);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showDemoPayment, setShowDemoPayment] = useState(false);
+
+  // Contact form state
+  const [contactForm, setContactForm] = useState({ name: '', email: '', phone: '', subject: '', message: '' });
+  const [isSendingContact, setIsSendingContact] = useState(false);
   const sectionRefs = useRef([]);
 
   useEffect(() => {
-    if (user) {
-      setBookingForm((prev) => ({
-        ...prev,
-        customerName: user.name || prev.customerName,
-        phone: user.phone || prev.phone,
-      }));
+    if (location.hash) {
+      const targetId = location.hash.replace('#', '');
+      const el = document.getElementById(targetId);
+      if (el) {
+        setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+      }
     }
-  }, [user]);
+  }, [location]);
 
   const sportOptions = sports.length > 0 ? sports : fallbackSports;
-  const bookingAmount = calculateAmount(bookingForm.sport, bookingForm.duration);
+  const activeSportObj = sportOptions.find((s) => s.name === bookingForm.sport);
+  const activeRate = activeSportObj?.rate || null;
+  const bookingAmount = calculateAmount(bookingForm.sport, bookingForm.duration, activeRate);
   const dashboardDate = bookingForm.date || todayString();
   const availableCount = slotAvailability.filter((slot) => slot.available).length;
 
@@ -223,6 +230,32 @@ export default function HomePage() {
       showMessage(error.message || 'Payment booking failed.', 'error');
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleContactSubmit = async (e) => {
+    e.preventDefault();
+    if (!contactForm.name || !contactForm.email || !contactForm.subject || !contactForm.message) {
+      showMessage('Please fill in all required fields.', 'error');
+      return;
+    }
+    setIsSendingContact(true);
+    try {
+      const response = await fetch('/api/contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(contactForm),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.message || 'Failed to send message.');
+      }
+      showMessage('Thank you! Your message has been sent to BookMyArena support.');
+      setContactForm({ name: '', email: '', phone: '', subject: '', message: '' });
+    } catch (err) {
+      showMessage(err.message || 'Failed to submit contact request.', 'error');
+    } finally {
+      setIsSendingContact(false);
     }
   };
 
@@ -454,7 +487,7 @@ export default function HomePage() {
               <div className="payment-rows">
                 <div className="payment-row">
                   <span>Sport rate</span>
-                  <span>{formatCurrency(calculateAmount(bookingForm.sport, '1 hour'))}/hr</span>
+                  <span>{formatCurrency(calculateAmount(bookingForm.sport, '1 hour', activeRate))}/hr</span>
                 </div>
                 <div className="payment-row">
                   <span>Duration</span>
@@ -500,13 +533,74 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="section cta-section glass-shine" id="contact" ref={addSectionRef}>
-        <div className="cta-glow" aria-hidden="true" />
-        <div>
-          <p className="eyebrow">BOOKING MADE SIMPLE</p>
-          <h2>Reserve your arena slot today.</h2>
+      <section className="section dashboard-card glass-shine" id="contact" ref={addSectionRef} style={{ marginTop: '32px' }}>
+        <div className="section-heading">
+          <p className="eyebrow">GET IN TOUCH</p>
+          <h2>Contact Arena Support</h2>
+          <p className="subtext compact">Have a question or special arena request? Send a message directly to our team.</p>
         </div>
-        <a href="#booking" className="primary-btn">Get Started</a>
+
+        <form className="booking-form" onSubmit={handleContactSubmit}>
+          <label>
+            Full Name
+            <input
+              type="text"
+              placeholder="Your Name"
+              value={contactForm.name}
+              onChange={(e) => setContactForm((prev) => ({ ...prev, name: e.target.value }))}
+              required
+            />
+          </label>
+
+          <label>
+            Email Address
+            <input
+              type="email"
+              placeholder="you@gmail.com"
+              value={contactForm.email}
+              onChange={(e) => setContactForm((prev) => ({ ...prev, email: e.target.value }))}
+              required
+            />
+          </label>
+
+          <label>
+            Phone Number (Optional)
+            <input
+              type="tel"
+              placeholder="9841234567"
+              value={contactForm.phone}
+              onChange={(e) => setContactForm((prev) => ({ ...prev, phone: e.target.value }))}
+            />
+          </label>
+
+          <label>
+            Subject
+            <input
+              type="text"
+              placeholder="Tournament / Membership / General Enquiry"
+              value={contactForm.subject}
+              onChange={(e) => setContactForm((prev) => ({ ...prev, subject: e.target.value }))}
+              required
+            />
+          </label>
+
+          <label className="full-width">
+            Message
+            <textarea
+              rows={4}
+              placeholder="Type your message or enquiry here..."
+              value={contactForm.message}
+              onChange={(e) => setContactForm((prev) => ({ ...prev, message: e.target.value }))}
+              required
+            />
+          </label>
+
+          <div className="full-width" style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '8px' }}>
+            <button type="submit" className="primary-btn" disabled={isSendingContact}>
+              {isSendingContact ? 'Sending Message...' : 'Send Message'}
+            </button>
+          </div>
+        </form>
       </section>
     </>
   );

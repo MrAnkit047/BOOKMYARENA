@@ -1332,7 +1332,9 @@ select option:checked {
 .auth-section {
   display: flex;
   justify-content: center;
-  padding-top: 24px;
+  align-items: flex-start;
+  min-height: calc(100vh - 240px);
+  padding: 32px 0 64px;
 }
 
 .auth-card {

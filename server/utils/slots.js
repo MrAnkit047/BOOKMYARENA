@@ -14,8 +14,9 @@ export const parseDurationHours = (duration) => {
 };
 
 export const formatHour = (hour) => {
-  const period = hour >= 12 ? 'PM' : 'AM';
-  const display = hour % 12 === 0 ? 12 : hour % 12;
+  const normalized = ((hour % 24) + 24) % 24;
+  const period = (hour >= 12 && hour < 24) ? 'PM' : 'AM';
+  const display = normalized % 12 === 0 ? 12 : normalized % 12;
   return `${display}:00 ${period}`;
 };
 
@@ -47,10 +48,40 @@ export const generateTimeSlots = (durationHours) => {
   return slots;
 };
 
-export const calculateAmount = (sport, duration) => {
-  const rate = SPORT_RATES[sport] || 600;
+export const parseHourFromString = (timeStr) => {
+  if (!timeStr) return null;
+  const match = timeStr.trim().match(/^(\d{1,2}):\d{2}\s*(AM|PM)$/i);
+  if (!match) return null;
+  let hour = parseInt(match[1], 10);
+  const period = match[2].toUpperCase();
+  if (period === 'PM' && hour !== 12) hour += 12;
+  if (period === 'AM' && hour === 12) hour = 0;
+  return hour;
+};
+
+export const parseSlotRange = (timeSlotLabel) => {
+  if (!timeSlotLabel) return null;
+  const parts = timeSlotLabel.split('-').map((s) => s.trim());
+  if (parts.length !== 2) return null;
+  let startHour = parseHourFromString(parts[0]);
+  let endHour = parseHourFromString(parts[1]);
+  if (startHour === null || endHour === null) return null;
+  if (endHour <= startHour) {
+    endHour += 24;
+  }
+  return { startHour, endHour };
+};
+
+export const doSlotsOverlap = (rangeA, rangeB) => {
+  if (!rangeA || !rangeB) return false;
+  return rangeA.startHour < rangeB.endHour && rangeA.endHour > rangeB.startHour;
+};
+
+export const calculateAmount = (sport, duration, customRate = null) => {
+  const rate = typeof customRate === 'number' && customRate > 0 ? customRate : (SPORT_RATES[sport] || 600);
   const hours = parseDurationHours(duration);
   return rate * hours;
 };
 
 export const isBookingActive = (booking) => booking.status !== 'cancelled';
+

@@ -32,6 +32,26 @@ export default function UserDashboardPage() {
     fetchBookings();
   }, [userToken]);
 
+  const handleCancelBooking = async (bookingId) => {
+    if (window.confirm && !window.confirm('Are you sure you want to cancel this booking?')) {
+      return;
+    }
+    try {
+      const response = await fetch(`/api/bookings/${bookingId}/cancel`, {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${userToken}` },
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.message || 'Failed to cancel booking.');
+      }
+      showMessage('Booking cancelled successfully.');
+      await fetchBookings();
+    } catch (error) {
+      showMessage(error.message || 'Unable to cancel booking.', 'error');
+    }
+  };
+
   return (
     <section className="section user-dashboard visible">
       <div className="section-heading">
@@ -63,12 +83,13 @@ export default function UserDashboardPage() {
                   <th>Duration</th>
                   <th>Amount</th>
                   <th>Status</th>
+                  <th>Action</th>
                 </tr>
               </thead>
               <tbody>
                 {bookings.map((booking) => (
                   <tr key={booking._id}>
-                    <td>{booking.sport}</td>
+                    <td><strong>{booking.sport}</strong></td>
                     <td>{booking.date}</td>
                     <td>{booking.timeSlot}</td>
                     <td>{booking.duration}</td>
@@ -77,6 +98,19 @@ export default function UserDashboardPage() {
                       <span className={`status-pill-table status-${booking.status || 'pending'}`}>
                         {booking.status || 'pending'}
                       </span>
+                    </td>
+                    <td>
+                      {booking.status !== 'cancelled' ? (
+                        <button
+                          type="button"
+                          className="small-btn cancel"
+                          onClick={() => handleCancelBooking(booking._id)}
+                        >
+                          Cancel
+                        </button>
+                      ) : (
+                        <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Cancelled</span>
+                      )}
                     </td>
                   </tr>
                 ))}

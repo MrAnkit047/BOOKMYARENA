@@ -6,13 +6,21 @@ export function AuthProvider({ children }) {
   const [userToken, setUserToken] = useState(() => localStorage.getItem('bookmyarena_user_token') || '');
   const [adminToken, setAdminToken] = useState(() => localStorage.getItem('bookmyarena_admin_token') || '');
   const [user, setUser] = useState(null);
+  const [userLoading, setUserLoading] = useState(() => Boolean(localStorage.getItem('bookmyarena_user_token')));
 
   useEffect(() => {
     if (!userToken) {
       setUser(null);
+      setUserLoading(false);
       return;
     }
 
+    if (user) {
+      setUserLoading(false);
+      return;
+    }
+
+    setUserLoading(true);
     const fetchUser = async () => {
       try {
         const response = await fetch('/api/auth/me', {
@@ -32,6 +40,8 @@ export function AuthProvider({ children }) {
         localStorage.removeItem('bookmyarena_user_token');
         setUserToken('');
         setUser(null);
+      } finally {
+        setUserLoading(false);
       }
     };
 
@@ -42,6 +52,7 @@ export function AuthProvider({ children }) {
     localStorage.setItem('bookmyarena_user_token', token);
     setUserToken(token);
     setUser(userData);
+    setUserLoading(false);
   };
 
   const logoutUser = async () => {
@@ -56,6 +67,7 @@ export function AuthProvider({ children }) {
       localStorage.removeItem('bookmyarena_user_token');
       setUserToken('');
       setUser(null);
+      setUserLoading(false);
     }
   };
 
@@ -83,6 +95,7 @@ export function AuthProvider({ children }) {
       user,
       userToken,
       adminToken,
+      userLoading,
       isUserAuthenticated: Boolean(userToken && user),
       isAdminAuthenticated: Boolean(adminToken),
       loginUser,
@@ -90,7 +103,7 @@ export function AuthProvider({ children }) {
       loginAdmin,
       logoutAdmin,
     }),
-    [user, userToken, adminToken]
+    [user, userToken, adminToken, userLoading]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

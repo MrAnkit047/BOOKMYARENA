@@ -7,18 +7,17 @@ export default function UserLoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { loginUser } = useAuth();
-  const { showMessage } = useMessage();
+  const { message, messageType, showMessage } = useMessage();
   const [loginMode, setLoginMode] = useState('password'); // 'password' | 'otp'
   
   // Password credentials
   const [credentials, setCredentials] = useState({ email: '', password: '' });
   
   // OTP states
-  const [otpChannel, setOtpChannel] = useState('mobile'); // 'mobile' | 'email'
+  const [otpChannel, setOtpChannel] = useState('email'); // 'mobile' | 'email'
   const [identifier, setIdentifier] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [codeSent, setCodeSent] = useState(false);
-  const [demoCode, setDemoCode] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handlePasswordLogin = async (event) => {
@@ -29,7 +28,10 @@ export default function UserLoginPage() {
       const response = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(credentials),
+        body: JSON.stringify({
+          email: credentials.email.trim(),
+          password: credentials.password,
+        }),
       });
 
       const result = await response.json();
@@ -68,11 +70,8 @@ export default function UserLoginPage() {
       }
 
       setCodeSent(true);
-      if (result.code) {
-        setDemoCode(result.code);
-        setOtpCode(result.code);
-      }
-      showMessage(result.message || `Verification code sent via ${otpChannel}!`);
+      setOtpCode('');
+      showMessage(result.message || `Verification code sent to ${identifier}! Please check your Gmail.`);
     } catch (error) {
       showMessage(error.message || 'Unable to send verification code.', 'error');
     } finally {
@@ -136,6 +135,24 @@ export default function UserLoginPage() {
           </button>
         </div>
 
+        <div className="otp-box-wrapper" style={{ marginBottom: '16px', background: 'rgba(0, 212, 170, 0.06)', borderColor: 'rgba(0, 212, 170, 0.2)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+              🔑 <strong>Demo Customer:</strong> user@bookmyarena.com / user123
+            </span>
+            <button
+              type="button"
+              className="small-btn approve"
+              onClick={() => {
+                setLoginMode('password');
+                setCredentials({ email: 'user@bookmyarena.com', password: 'user123' });
+              }}
+            >
+              Autofill
+            </button>
+          </div>
+        </div>
+
         {loginMode === 'password' ? (
           <form className="booking-form" onSubmit={handlePasswordLogin}>
             <label className="full-width">
@@ -149,7 +166,12 @@ export default function UserLoginPage() {
               />
             </label>
             <label className="full-width">
-              Password
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                <span>Password</span>
+                <Link to="/forgot-password" style={{ fontSize: '0.8rem', color: 'var(--accent-primary)', textDecoration: 'underline' }}>
+                  Forgot password?
+                </Link>
+              </div>
               <input
                 type="password"
                 value={credentials.password}
@@ -179,23 +201,22 @@ export default function UserLoginPage() {
             </label>
 
             {codeSent && (
-              <div className="full-width otp-box-wrapper">
-                {demoCode && (
-                  <div className="otp-banner">
-                    <span>Demo Gmail OTP Code:</span>
-                    <strong>{demoCode}</strong>
-                  </div>
-                )}
-                <label>
-                  Enter 6-Digit Verification Code sent to {identifier}
+              <div className="full-width otp-box-wrapper" style={{ background: 'rgba(0, 212, 170, 0.06)', borderColor: 'rgba(0, 212, 170, 0.25)', padding: '16px' }}>
+                <p style={{ margin: '0 0 12px', fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: '1.4' }}>
+                  A 6-digit verification code was sent to <strong>{identifier}</strong>. Check your Gmail inbox (or Spam folder) and enter it below:
+                </p>
+                <label style={{ display: 'block' }}>
+                  Enter 6-Digit Code from Gmail
                   <input
                     type="text"
                     className="otp-input-field"
                     maxLength={6}
                     value={otpCode}
-                    onChange={(e) => setOtpCode(e.target.value)}
-                    placeholder="123456"
+                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
+                    placeholder="• • • • • •"
                     required
+                    autoFocus
+                    style={{ letterSpacing: '6px', textAlign: 'center', fontSize: '1.3rem', fontWeight: '700' }}
                   />
                 </label>
               </div>

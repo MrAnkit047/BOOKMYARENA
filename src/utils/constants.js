@@ -1,8 +1,10 @@
+import { todayString } from './format.js';
+
 export const initialForm = {
   customerName: '',
   phone: '',
   sport: 'Futsal',
-  date: '',
+  date: todayString(),
   timeSlot: '',
   duration: '2 hours',
   notes: '',

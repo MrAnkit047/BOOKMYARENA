@@ -17,8 +17,8 @@ export default function UserRegisterPage() {
   // OTP Verification state
   const [codeSent, setCodeSent] = useState(false);
   const [otpCode, setOtpCode] = useState('');
-  const [demoCode, setDemoCode] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -49,7 +49,7 @@ export default function UserRegisterPage() {
       const response = await fetch('/api/auth/send-code', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier: form.email.trim(), channel: 'email' }),
+        body: JSON.stringify({ identifier: form.email.trim(), channel: 'email', purpose: 'register' }),
       });
 
       const result = await response.json();
@@ -58,10 +58,19 @@ export default function UserRegisterPage() {
       }
 
       setCodeSent(true);
-      if (result.code) {
-        setDemoCode(result.code);
-        setOtpCode(result.code);
-      }
+      setOtpCode('');
+      setResendCooldown(60);
+
+      const timer = setInterval(() => {
+        setResendCooldown((prev) => {
+          if (prev <= 1) {
+            clearInterval(timer);
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+
       showMessage(result.message || `Verification code sent to your Gmail (${form.email})! Please check your inbox.`);
     } catch (error) {
       showMessage(error.message || 'Unable to send verification code to Gmail.', 'error');
@@ -73,7 +82,7 @@ export default function UserRegisterPage() {
   const handleVerifyAndRegister = async (event) => {
     if (event && event.preventDefault) event.preventDefault();
 
-    if (!otpCode.trim()) {
+    if (!otpCode.trim() || otpCode.trim().length !== 6) {
       showMessage('Please enter the 6-digit verification code sent to your Gmail.', 'error');
       return;
     }
@@ -97,7 +106,7 @@ export default function UserRegisterPage() {
       }
 
       loginUser(result.token, result.user);
-      showMessage('Account created & verified successfully via Gmail!');
+      showMessage('Account created and verified successfully via Gmail!');
       navigate('/dashboard', { replace: true });
     } catch (error) {
       showMessage(error.message || 'Registration failed.', 'error');
@@ -179,51 +188,68 @@ export default function UserRegisterPage() {
           </label>
 
           {codeSent && (
-            <div className="full-width otp-box-wrapper" style={{ marginTop: '12px' }}>
-              {demoCode && (
-                <div className="otp-banner">
-                  <span>Demo Gmail OTP Code:</span>
-                  <strong>{demoCode}</strong>
-                </div>
-              )}
-              <label>
-                Enter 6-Digit Code sent to {form.email}
+            <div className="full-width otp-box-wrapper" style={{ marginTop: '14px', background: 'rgba(0, 212, 170, 0.06)', borderColor: 'rgba(0, 212, 170, 0.25)', padding: '16px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+                <span style={{ color: '#00d4aa', fontWeight: '700', fontSize: '0.92rem' }}>
+                  📬 Real Gmail OTP Sent
+                </span>
+                {resendCooldown > 0 ? (
+                  <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                    Resend in {resendCooldown}s
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="small-btn approve"
+                    onClick={handleSendOtp}
+                    disabled={isSubmitting}
+                  >
+                    Resend Code
+                  </button>
+                )}
+              </div>
+              <p style={{ margin: '0 0 12px', fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: '1.4' }}>
+                We sent a 6-digit verification code to <strong>{form.email}</strong>. Open your Gmail inbox (or Spam folder) and type the code below to complete registration:
+              </p>
+              <label style={{ display: 'block' }}>
+                Enter 6-Digit Code from Gmail
                 <input
                   type="text"
                   className="otp-input-field"
                   maxLength={6}
                   value={otpCode}
-                  onChange={(e) => setOtpCode(e.target.value)}
-                  placeholder="123456"
+                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
+                  placeholder="• • • • • •"
                   required
                   autoFocus
+                  style={{ letterSpacing: '6px', textAlign: 'center', fontSize: '1.3rem', fontWeight: '700' }}
                 />
               </label>
             </div>
           )}
 
           {!codeSent ? (
-            <button className="primary-btn full-width" type="submit" disabled={isSubmitting}>
-              {isSubmitting ? 'Sending Gmail Verification Code...' : 'Send Verification OTP to Gmail'}
+            <button className="primary-btn full-width" type="submit" disabled={isSubmitting} style={{ marginTop: '16px' }}>
+              {isSubmitting ? 'Sending Code to Gmail...' : 'Send Verification OTP to Gmail'}
             </button>
           ) : (
-            <div className="full-width" style={{ display: 'flex', gap: '10px', marginTop: '12px' }}>
+            <div className="full-width" style={{ display: 'flex', gap: '10px', marginTop: '14px' }}>
               <button
                 type="button"
                 className="secondary-btn"
                 style={{ flex: 1 }}
                 onClick={() => setCodeSent(false)}
               >
-                Edit Info
+                Change Details
               </button>
               <button
                 type="button"
                 className="primary-btn"
                 style={{ flex: 2 }}
                 onClick={handleVerifyAndRegister}
-                disabled={isSubmitting}
+                disabled={isSubmitting || otpCode.trim().length !== 6}
               >
-                {isSubmitting ? 'Verifying Account...' : 'Verify Gmail OTP & Register'}
+                {isSubmitting ? 'Verifying...' : 'Verify Gmail OTP & Register'}
               </button>
             </div>
           )}

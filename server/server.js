@@ -11,7 +11,7 @@ import User from './models/User.js';
 import Contact from './models/Contact.js';
 import Arena from './models/Arena.js';
 import { hashPassword, verifyPassword } from './utils/auth.js';
-import { calculateAmount, generateTimeSlots, parseDurationHours } from './utils/slots.js';
+import { calculateAmount, generateTimeSlots, parseDurationHours, parseSlotRange, doSlotsOverlap } from './utils/slots.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -30,6 +30,9 @@ const createTransporter = () => {
         user: gmailUser,
         pass: gmailPass,
       },
+      tls: {
+        rejectUnauthorized: false,
+      },
     });
   }
 
@@ -41,41 +44,50 @@ const createTransporter = () => {
   });
 };
 
-const sendGmailOtp = async (toEmail, code) => {
-  try {
-    const transporter = createTransporter();
-    const gmailUser = process.env.GMAIL_USER || 'no-reply@bookmyarena.com';
-    const htmlContent = `
-      <div style="font-family: Arial, sans-serif; max-width: 500px; margin: 0 auto; padding: 24px; border: 1px solid #2d3748; border-radius: 12px; background: #0d1526; color: #f4f7fb;">
-        <div style="text-align: center; margin-bottom: 20px;">
-          <span style="font-size: 36px;">⚽</span>
-          <h2 style="color: #60bb46; margin: 8px 0 0;">BookMyArena - Gmail Verification</h2>
-        </div>
-        <p style="font-size: 15px;">Hello,</p>
-        <p style="font-size: 14px; color: #cbd5e1;">Your 6-digit OTP verification code for BookMyArena is:</p>
-        <div style="font-size: 34px; font-weight: bold; letter-spacing: 8px; color: #00e5ff; background: #16243e; padding: 18px; text-align: center; border-radius: 10px; margin: 20px 0; border: 1px solid #2b3d60;">
-          ${code}
-        </div>
-        <p style="font-size: 13px; color: #94a3b8;">This code is valid for 10 minutes. Do not share this code with anyone.</p>
-        <hr style="border: 0; border-top: 1px solid #2d3748; margin: 20px 0;" />
-        <p style="font-size: 12px; color: #64748b; text-align: center;">BookMyArena Nepal · Instant Sports Arena Booking</p>
-      </div>
-    `;
+const sendGmailOtp = async (toEmail, code, type = 'verification') => {
+  const gmailUser = process.env.GMAIL_USER;
+  const gmailPass = process.env.GMAIL_APP_PASSWORD;
 
-    if (process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD) {
-      await transporter.sendMail({
-        from: `"BookMyArena Nepal" <${gmailUser}>`,
-        to: toEmail,
-        subject: `Your BookMyArena Verification Code: ${code}`,
-        html: htmlContent,
-      });
-      console.log(`Real OTP email dispatched via Gmail to ${toEmail}`);
-    } else {
-      console.log(`[DEV MODE] Gmail OTP code for ${toEmail}: ${code}`);
-    }
-  } catch (err) {
-    console.error('Failed to send Gmail OTP email:', err.message);
+  if (!gmailUser || !gmailPass) {
+    throw new Error('Gmail service is not configured. Please ensure GMAIL_USER and GMAIL_APP_PASSWORD are set.');
   }
+
+  const isReset = type === 'password-reset';
+  const heading = isReset ? 'Password Reset Code' : 'Gmail Verification';
+  const subtext = isReset
+    ? 'You requested to reset your BookMyArena password. Use the 6-digit OTP code below:'
+    : 'Your 6-digit OTP verification code for BookMyArena is:';
+  const subject = isReset
+    ? `BookMyArena Password Reset Code: ${code}`
+    : `Your BookMyArena Verification Code: ${code}`;
+
+  const transporter = createTransporter();
+  const htmlContent = `
+    <div style="font-family: Arial, sans-serif; max-width: 500px; margin: 0 auto; padding: 24px; border: 1px solid #2d3748; border-radius: 12px; background: #0d1526; color: #f4f7fb;">
+      <div style="text-align: center; margin-bottom: 20px;">
+        <span style="font-size: 36px;">${isReset ? '🔑' : '⚽'}</span>
+        <h2 style="color: ${isReset ? '#00d4aa' : '#60bb46'}; margin: 8px 0 0;">BookMyArena - ${heading}</h2>
+      </div>
+      <p style="font-size: 15px;">Hello,</p>
+      <p style="font-size: 14px; color: #cbd5e1;">${subtext}</p>
+      <div style="font-size: 34px; font-weight: bold; letter-spacing: 8px; color: #00e5ff; background: #16243e; padding: 18px; text-align: center; border-radius: 10px; margin: 20px 0; border: 1px solid #2b3d60;">
+        ${code}
+      </div>
+      <p style="font-size: 13px; color: #94a3b8;">This code is valid for 10 minutes. If you did not request this, please ignore this email.</p>
+      <hr style="border: 0; border-top: 1px solid #2d3748; margin: 20px 0;" />
+      <p style="font-size: 12px; color: #64748b; text-align: center;">BookMyArena Nepal · Instant Sports Arena Booking</p>
+    </div>
+  `;
+
+  await transporter.sendMail({
+    from: `"BookMyArena Nepal" <${gmailUser}>`,
+    to: toEmail,
+    subject,
+    html: htmlContent,
+  });
+
+  console.log(`Real OTP email dispatched via Gmail to ${toEmail} (${type})`);
+  return true;
 };
 
 const sendGmailBookingConfirmation = async (toEmail, booking) => {
@@ -186,8 +198,8 @@ app.get('/api/sports', async (req, res) => {
   try {
     const arenas = await Arena.find().lean();
     if (!arenas || arenas.length === 0) {
-      await Arena.insertMany(defaultArenas);
-      return res.json(defaultArenas);
+      const inserted = await Arena.insertMany(defaultArenas);
+      return res.json(inserted);
     }
     return res.json(arenas);
   } catch (error) {
@@ -219,12 +231,19 @@ app.get('/api/availability', async (req, res) => {
       status: { $ne: 'cancelled' },
     }).lean();
 
-    const bookedSet = new Set(bookings.map((booking) => booking.timeSlot));
-    const availability = slots.map((slot) => ({
-      ...slot,
-      booked: bookedSet.has(slot.label),
-      available: !bookedSet.has(slot.label),
-    }));
+    const bookedRanges = bookings
+      .map((booking) => parseSlotRange(booking.timeSlot))
+      .filter(Boolean);
+
+    const availability = slots.map((slot) => {
+      const slotRange = { startHour: slot.startHour, endHour: slot.endHour };
+      const isBooked = bookedRanges.some((bookedRange) => doSlotsOverlap(slotRange, bookedRange));
+      return {
+        ...slot,
+        booked: isBooked,
+        available: !isBooked,
+      };
+    });
 
     const availableCount = availability.filter((slot) => slot.available).length;
 
@@ -496,30 +515,35 @@ app.post('/api/auth/register', async (req, res) => {
       return res.status(400).json({ message: 'Password must be at least 6 characters.' });
     }
 
-    // Verify OTP code if provided during registration
-    if (code) {
-      const identifierToVerify = (otpIdentifier || email || phone).trim().toLowerCase();
-      const cached = otpCache.get(identifierToVerify);
-
-      if (!cached) {
-        return res.status(400).json({ message: 'No OTP verification code was sent to this contact.' });
-      }
-
-      if (Date.now() > cached.expiresAt) {
-        otpCache.delete(identifierToVerify);
-        return res.status(400).json({ message: 'Verification code has expired. Please request a new code.' });
-      }
-
-      if (cached.code !== code.trim()) {
-        return res.status(400).json({ message: 'Invalid verification code. Please check and try again.' });
-      }
-
-      otpCache.delete(identifierToVerify);
+    // Gmail OTP code verification is MANDATORY for registration
+    if (!code || !code.trim()) {
+      return res.status(400).json({ message: 'A 6-digit Gmail verification code is required to register.' });
     }
 
-    const existingUser = await User.findOne({
-      $or: [{ email: email.toLowerCase() }, { phone: phone.trim() }]
-    });
+    const identifierToVerify = (otpIdentifier || email || '').trim().toLowerCase();
+    const cached = otpCache.get(identifierToVerify);
+
+    if (!cached) {
+      return res.status(400).json({ message: 'No OTP verification code was sent to this Gmail address. Please click Send Verification Code first.' });
+    }
+
+    if (Date.now() > cached.expiresAt) {
+      otpCache.delete(identifierToVerify);
+      return res.status(400).json({ message: 'The Gmail verification code has expired. Please request a new code.' });
+    }
+
+    if (cached.code !== code.trim()) {
+      return res.status(400).json({ message: 'Invalid 6-digit verification code. Please check your Gmail inbox and enter the correct code.' });
+    }
+
+    otpCache.delete(identifierToVerify);
+
+    const searchConditions = [{ email: email.toLowerCase() }];
+    if (phone && phone.trim()) {
+      searchConditions.push({ phone: phone.trim() });
+    }
+
+    const existingUser = await User.findOne({ $or: searchConditions });
 
     if (existingUser) {
       return res.status(409).json({ message: 'An account with this email or phone number already exists.' });
@@ -564,7 +588,7 @@ app.post('/api/auth/login', async (req, res) => {
       return res.status(400).json({ message: 'Email and password are required.' });
     }
 
-    const user = await User.findOne({ email: email.toLowerCase() });
+    const user = await User.findOne({ email: email.trim().toLowerCase() });
 
     if (!user) {
       return res.status(401).json({ message: 'Invalid email or password.' });
@@ -608,24 +632,29 @@ app.post('/api/auth/send-code', async (req, res) => {
     }
 
     const cleanIdentifier = identifier.trim().toLowerCase();
+
+    const { purpose } = req.body;
+    if (purpose === 'register') {
+      const existing = await User.findOne({ email: cleanIdentifier });
+      if (existing) {
+        return res.status(409).json({ message: 'An account with this Gmail address already exists. Please sign in.' });
+      }
+    }
+
     const code = Math.floor(100000 + Math.random() * 900000).toString();
     const expiresAt = Date.now() + 10 * 60 * 1000;
 
     otpCache.set(cleanIdentifier, { code, expiresAt, channel: 'email' });
 
-    // Send real OTP code to customer's Gmail
     await sendGmailOtp(cleanIdentifier, code);
 
-    const hasLiveGmail = Boolean(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD);
-
     return res.json({
-      message: `Verification code sent to your Gmail (${cleanIdentifier}). Please check your inbox.`,
-      ...(hasLiveGmail ? {} : { code }),
+      message: `Verification code sent to your Gmail (${cleanIdentifier}). Please check your inbox and spam folder.`,
       channel: 'email',
       expiresInSeconds: 600,
     });
   } catch (error) {
-    return res.status(500).json({ message: error.message || 'Failed to send verification code to Gmail.' });
+    return res.status(500).json({ message: error.message || 'Failed to send verification code to your Gmail.' });
   }
 });
 
@@ -689,6 +718,99 @@ app.post('/api/auth/verify-code', async (req, res) => {
     });
   } catch (error) {
     return res.status(500).json({ message: error.message || 'Unable to verify code.' });
+  }
+});
+
+app.post('/api/auth/forgot-password/send-code', async (req, res) => {
+  try {
+    const { email } = req.body;
+    if (!email || !email.trim() || !email.includes('@')) {
+      return res.status(400).json({ message: 'Please provide a valid registered Gmail address.' });
+    }
+
+    const cleanEmail = email.trim().toLowerCase();
+    const user = await User.findOne({ email: cleanEmail });
+    if (!user) {
+      return res.status(404).json({ message: 'No registered BookMyArena account found with this Gmail address.' });
+    }
+
+    const code = Math.floor(100000 + Math.random() * 900000).toString();
+    const expiresAt = Date.now() + 10 * 60 * 1000;
+
+    otpCache.set(`reset_${cleanEmail}`, { code, expiresAt, channel: 'email' });
+
+    await sendGmailOtp(cleanEmail, code, 'password-reset');
+
+    return res.json({
+      message: `Password reset verification code sent to your Gmail (${cleanEmail}). Please check your inbox and spam folder.`,
+      expiresInSeconds: 600,
+    });
+  } catch (error) {
+    return res.status(500).json({ message: error.message || 'Failed to send password reset code to Gmail.' });
+  }
+});
+
+app.post('/api/auth/forgot-password/reset', async (req, res) => {
+  try {
+    const { email, code, newPassword } = req.body;
+
+    if (!email || !code || !newPassword) {
+      return res.status(400).json({ message: 'Gmail address, 6-digit verification code, and new password are required.' });
+    }
+
+    if (newPassword.length < 6) {
+      return res.status(400).json({ message: 'New password must be at least 6 characters long.' });
+    }
+
+    const cleanEmail = email.trim().toLowerCase();
+    const cacheKey = `reset_${cleanEmail}`;
+    const cached = otpCache.get(cacheKey);
+
+    if (!cached) {
+      return res.status(400).json({ message: 'No password reset code was requested for this email, or it has expired. Please request a new code.' });
+    }
+
+    if (Date.now() > cached.expiresAt) {
+      otpCache.delete(cacheKey);
+      return res.status(400).json({ message: 'The verification code has expired. Please request a new one.' });
+    }
+
+    if (cached.code !== code.trim()) {
+      return res.status(400).json({ message: 'Invalid 6-digit verification code. Please check your Gmail and try again.' });
+    }
+
+    const user = await User.findOne({ email: cleanEmail });
+    if (!user) {
+      otpCache.delete(cacheKey);
+      return res.status(404).json({ message: 'User account not found.' });
+    }
+
+    const passwordHash = await hashPassword(newPassword);
+    user.passwordHash = passwordHash;
+    await user.save();
+
+    otpCache.delete(cacheKey);
+
+    const token = randomUUID();
+    userSessions.set(token, {
+      id: user._id.toString(),
+      name: user.name,
+      email: user.email,
+      phone: user.phone,
+    });
+
+    return res.json({
+      message: 'Password successfully updated! You are now logged in with your new password.',
+      token,
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        phone: user.phone,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({ message: error.message || 'Failed to reset password.' });
   }
 });
 
@@ -943,7 +1065,9 @@ app.post('/api/bookings', requireUser, async (req, res) => {
       return res.status(402).json({ message: 'Payment is required before confirming a booking.' });
     }
 
-    const expectedAmount = calculateAmount(sport, duration);
+    const arena = await Arena.findOne({ name: sport }).lean();
+    const customRate = arena ? arena.rate : null;
+    const expectedAmount = calculateAmount(sport, duration, customRate);
 
     if (Number(amount) !== expectedAmount) {
       return res.status(400).json({ message: 'Booking amount does not match the selected sport and duration.' });
@@ -960,14 +1084,19 @@ app.post('/api/bookings', requireUser, async (req, res) => {
       return res.status(402).json({ message: 'Payment could not be verified.' });
     }
 
-    const existingBooking = await Booking.findOne({
+    const existingBookings = await Booking.find({
       sport,
       date,
-      timeSlot,
       status: { $ne: 'cancelled' },
     }).lean();
 
-    if (existingBooking) {
+    const requestedRange = parseSlotRange(timeSlot);
+    const hasOverlap = existingBookings.some((booking) => {
+      const bookedRange = parseSlotRange(booking.timeSlot);
+      return doSlotsOverlap(requestedRange, bookedRange);
+    });
+
+    if (hasOverlap) {
       return res.status(409).json({
         message: 'This time slot is already reserved. Please choose another available time slot.',
       });
@@ -1020,6 +1149,25 @@ app.get('*', (req, res, next) => {
   });
 });
 
+const seedDemoUser = async () => {
+  try {
+    const demoEmail = (DEMO_USER_EMAIL || 'user@bookmyarena.com').toLowerCase();
+    const existing = await User.findOne({ email: demoEmail });
+    if (!existing) {
+      const passwordHash = await hashPassword(DEMO_USER_PASSWORD || 'user123');
+      await User.create({
+        name: 'Demo Customer',
+        email: demoEmail,
+        phone: '9841000000',
+        passwordHash,
+      });
+      console.log(`Demo customer account (${demoEmail}) seeded successfully.`);
+    }
+  } catch (err) {
+    console.error('Notice seeding demo user:', err.message);
+  }
+};
+
 const connectDB = async () => {
   if (mongoose.connection.readyState >= 1) return;
   try {
@@ -1027,6 +1175,7 @@ const connectDB = async () => {
       serverSelectionTimeoutMS: 5000,
     });
     console.log('MongoDB connected successfully');
+    await seedDemoUser();
   } catch (error) {
     console.error('MongoDB connection notice:', error.message);
   }
@@ -1037,7 +1186,7 @@ const startServer = () => {
     console.log(`Server running on http://localhost:${DEFAULT_PORT}`);
   }).on('error', (error) => {
     if (error.code === 'EADDRINUSE') {
-      console.error(`Port ${DEFAULT_PORT} is already in use. Stop the other process or set PORT in .env.`);
+      console.error(`Port ${DEFAULT_PORT} is already in use. Run 'npm run kill:ports' or stop the other process.`);
     } else {
       console.error('Server error:', error.message);
     }

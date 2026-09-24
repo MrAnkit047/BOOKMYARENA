@@ -49,7 +49,7 @@ const bookingSchema = new mongoose.Schema(
     },
     paymentMethod: {
       type: String,
-      enum: ['khalti', 'demo'],
+      enum: ['khalti', 'esewa', 'demo'],
       default: 'khalti',
     },
     paymentStatus: {
